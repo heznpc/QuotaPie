@@ -14,6 +14,7 @@ struct AppVerification: Decodable {
     let initialAccountID: String?
     let initialRequestAccountID: String?
     let navigationClicks: [NavigationClick]?
+    let captureScrolledList: Bool?
     struct NavigationClick: Decodable { let x: Double; let y: Double }
     let focusedConversationTitle: String?
     let focusedResumeTaskID: String?
@@ -27,6 +28,7 @@ struct AppVerification: Decodable {
     private static var initialInspectionApplied = false
     private static var initialRequestAccountApplied = false
     private static var interactiveWindow: NSWindow?
+    private static var recordingScrolledList = false
 
     static let current: AppVerification? = {
 #if DEBUG
@@ -68,6 +70,7 @@ struct AppVerification: Decodable {
     }
 
     func record(model: PopoverModel, item: NSStatusItem, content: NSViewController?, workLoadAttempt: Int = 0, mountedWindow: NSWindow? = nil, phase: String? = nil, navigationStep: Int = 0) {
+        if Self.recordingScrolledList && phase == nil { return }
         if !Self.initialInspectionApplied, let initialAccountID,
            let account = model.enabledAccounts.first(where: { $0.id == initialAccountID }) {
             Self.initialInspectionApplied = true
@@ -287,6 +290,23 @@ struct AppVerification: Decodable {
             return
         }
         if waitingForDetails { Self.recordedFastFirst = true; return }
+        if captureScrolledList == true, let view = content?.view, let window = mountedContentWindow {
+            func scrollViews(_ view: NSView) -> [NSScrollView] {
+                (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrollViews)
+            }
+            if let scroll = scrollViews(view).max(by: { $0.contentView.bounds.height < $1.contentView.bounds.height }),
+               let document = scroll.documentView, document.bounds.height > scroll.contentView.bounds.height {
+                Self.recordingScrolledList = true
+                let y = document.isFlipped ? document.bounds.maxY - scroll.contentView.bounds.height : document.bounds.minY
+                scroll.contentView.scroll(to: NSPoint(x: 0, y: y))
+                scroll.reflectScrolledClipView(scroll.contentView)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                    record(model: model, item: item, content: content, mountedWindow: window, phase: "scrolled")
+                    if interactive != true { NSApp.terminate(nil) }
+                }
+                return
+            }
+        }
         if interactive != true { NSApp.terminate(nil) }
     }
 }

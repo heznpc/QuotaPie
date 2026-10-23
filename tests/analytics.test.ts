@@ -7,6 +7,17 @@ import type { QuotaObservation } from "../src/types";
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
+test("official reset ticket counts survive analysis without borrowing older account readings", () => {
+  const base = { ...point(60, 20), provider: "codex" as const, source: "codex-app-server" };
+  for (const count of [0, 3]) {
+    expect(analyzeWindow({ ...base, resetCreditsAvailable: count }, [], DEFAULT_CONFIG, HOUR).resetCreditsAvailable).toBe(count);
+  }
+  for (const count of [undefined, null, -1, 1.5, NaN, Infinity]) {
+    expect(analyzeWindow({ ...base, resetCreditsAvailable: count }, [{...base, resetCreditsAvailable: 8}], DEFAULT_CONFIG, HOUR)
+      .resetCreditsAvailable).toBeNull();
+  }
+});
+
 function point(atMinutes: number, usedPercent: number, resetAtMs = 5 * HOUR): QuotaObservation {
   return {
     provider: "claude",

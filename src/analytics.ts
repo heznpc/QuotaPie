@@ -306,6 +306,8 @@ export function analyzeWindow(
     windowSeconds: latest.windowSeconds,
     source: latest.source,
     quality: latest.quality,
+    resetCreditsAvailable: Number.isSafeInteger(latest.resetCreditsAvailable) && latest.resetCreditsAvailable! >= 0
+      ? latest.resetCreditsAvailable! : null,
     ...(latest.metadata ? { metadata: { ...latest.metadata } } : {}),
     freshness,
     observedAtMs: latest.observedAtMs,

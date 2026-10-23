@@ -5,6 +5,7 @@ struct RequestAccountCatalog: Decodable {
     var conversations: [RequestAccountConversation]
     let accounts: [RequestAccountOption]
     var newConversationAccount: String? = nil
+    var routingError: String? = nil
 
     func option(provider: String, account: String) -> RequestAccountOption? {
         guard provider == "codex" else { return nil }
@@ -24,6 +25,10 @@ struct RequestAccountConversation: Decodable, Identifiable {
     var targetAccount: String?
     let active: Bool
     var preferredAccount: String? = nil
+    var observedModel: String? = nil
+    var observedAtMs: Double? = nil
+    var executionPath: String? = nil
+    var hostAccount: String? = nil
     var id: String { threadId }
     var effectiveAccount: String? { targetAccount ?? currentAccount }
     var displayTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Strings.t("requestAccount.untitled") : title }
@@ -85,6 +90,9 @@ struct RequestAccountError: LocalizedError {
 
     static func unavailableReason(_ reason: String?) -> String {
         guard let reason else { return Strings.t("requestAccount.error.unavailable") }
+        if reason == "pool_manual_registry_unavailable" { return Strings.t("requestAccount.error.registry") }
+        if reason == "pool_manual_history_unverified" || reason == "invalid_native_shape" { return Strings.t("requestAccount.error.history") }
+        if reason == "pool_manual_target_unbound" { return Strings.t("requestAccount.error.turnProof") }
         if reason == "pool_manual_policy_changed" { return Strings.t("requestAccount.error.enrollment") }
         if reason == "pool_manual_quota_unavailable" { return Strings.t("requestAccount.error.quotaUnknown") }
         if reason.contains("quota") || reason.contains("exhaust") || reason.contains("reserve") {

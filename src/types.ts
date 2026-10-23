@@ -69,6 +69,8 @@ export interface QuotaEvent {
 export type Freshness = "fresh" | "stale" | "reset_due" | "unknown";
 
 export interface WindowAnalysis {
+  /** Provider-reported tickets for this account/reading; null is not zero. */
+  resetCreditsAvailable?: number | null;
   provider: Provider;
   account: string;
   bucket: string;

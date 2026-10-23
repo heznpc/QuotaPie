@@ -1639,3 +1639,15 @@
 "notch.recovered" = "사용 가능한 한도가 갱신되었습니다";
 "notch.details" = "자세히";
 "notch.open" = "QuotaPie에서 이 계정 보기";
+"resetCredits.title" = "리셋권";
+"resetCredits.count" = "%@개 사용 가능";
+"resetCredits.previous" = "이전 관측 %@개";
+"resetCredits.unknown" = "공급자 미보고";
+"resetCredits.help" = "공식 앱 서버가 이 계정에 보고한 개수입니다. 리셋권 보유가 한도 리셋 적용을 뜻하지는 않습니다.";
+"sessionAccount.executionPath" = "관측된 요청: OpenAI · ChatGPT 구독 · 이 Mac 릴레이";
+"sessionAccount.sourceProfile" = "요청을 시작한 프로필: %@";
+"sessionAccount.observedModel" = "관측된 모델: %@";
+"sessionAccount.loginScope" = "공식 앱의 로그인·워크스페이스·기기 페어링은 별도이며 QuotaPie가 확인하지 않았습니다.";
+"requestAccount.error.registry" = "계정 선택 정보를 읽을 수 없습니다. 확인된 요청 상태는 계속 표시하며, 복구 후 선택을 다시 시도할 수 있습니다.";
+"requestAccount.error.history" = "확인되지 않은 대화 이력 형식입니다. 계정 변경 요청은 전송되지 않았으며, 릴레이를 업데이트한 뒤 전체 턴을 다시 시도해야 합니다.";
+"requestAccount.error.turnProof" = "이 도구 턴의 계정이 아직 확인되지 않았습니다. 현재 응답이 끝난 뒤 전체 턴을 다시 시도할 수 있으며, 다른 계정으로 임의 전환하지 않습니다.";

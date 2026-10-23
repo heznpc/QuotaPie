@@ -2,6 +2,18 @@ import XCTest
 @testable import QuotaPie
 
 final class FocusedConversationTests: XCTestCase {
+    func testExecutionEvidenceIsIndependentOfTheSelectedAccount() throws {
+        let data = Data(#"{"conversations":[{"threadId":"a","title":"Work","sourceAccount":"source","currentAccount":"actual","targetAccount":"next","active":false,"observedModel":"gpt-6-astra","executionPath":"local-codex-subscription-relay","observedAtMs":1000,"hostAccount":"storage"}],"accounts":[],"routingError":"pool_manual_registry_unavailable"}"#.utf8)
+        let catalog = try JSONDecoder().decode(RequestAccountCatalog.self, from: data)
+        let row = try XCTUnwrap(catalog.conversations.first)
+        XCTAssertEqual(row.currentAccount, "actual")
+        XCTAssertEqual(row.targetAccount, "next")
+        XCTAssertEqual(row.sourceAccount, "source")
+        XCTAssertEqual(row.hostAccount, "storage")
+        XCTAssertEqual(row.observedModel, "gpt-6-astra")
+        XCTAssertEqual(catalog.routingError, "pool_manual_registry_unavailable")
+        XCTAssertNotEqual(RequestAccountError.unavailableReason(catalog.routingError), Strings.t("requestAccount.error.unavailable"))
+    }
     func testDocumentIdentityIsParsedWithoutGuessingFromArbitraryText() {
         let id = "10000000-0000-4000-8000-000000000099"
         XCTAssertEqual(FocusedConversation.threadID(from: "codex://threads/\(id)?view=review"), id)

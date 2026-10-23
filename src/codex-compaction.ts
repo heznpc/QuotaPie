@@ -959,8 +959,10 @@ export function createCompactionHandler(options: CompactionProxyOptions = {}) {
                   // A native client may start its next tool request as soon as
                   // it reads response.completed, before closing this reader.
                   // Check the entire current chunk for ownership conflicts first,
-                  // then end this frozen request at its verified terminal frame.
-                  if (frozenTarget && response.ok && ownershipFormat === "sse" &&
+                  // then persist the turn proof before the next native tool can
+                  // read it. HTTP EOF may arrive much later than completion.
+                  if ((frozenTarget || event?.kind === "response" && options.manualAccountRouting) &&
+                      response.ok && ownershipFormat === "sse" &&
                       !(ownership instanceof NativeResponseOwnershipGuard && ownership.passthrough) &&
                       observer!.terminal()?.phase === "completed") {
                     finish("completed"); controller.close();

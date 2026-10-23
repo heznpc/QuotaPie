@@ -60,8 +60,9 @@ export class RequestAccountAPI {
     setTarget?: typeof setManualTarget;
   } = {}) {}
 
-  private candidates(routing: RoutingSummary) {
-    const targets = this.options.targets?.() ?? manualTargets(this.options.databasePath);
+  private targets() { return this.options.targets?.() ?? manualTargets(this.options.databasePath); }
+
+  private candidates(routing: RoutingSummary, targets = this.targets()) {
     const observed = [...routing.active, ...routing.recent];
     const history = routing.history ?? [];
     const threads = this.options.threads?.() ?? requestAccountThreads(this.config);
@@ -96,6 +97,11 @@ export class RequestAccountAPI {
         pendingTurnId: route?.upstreamResponseObserved && route.account === sourceAccount &&
           route.attribution !== "unknown" ? route.turnId : null,
         currentAccount: confirmed?.account ?? null,
+        observedModel: confirmed?.model ?? null,
+        observedAtMs: confirmed?.observedAtMs ?? null,
+        executionPath: confirmed ? "local-codex-subscription-relay" : null,
+        // Storage/profile ownership is not a desktop login or workspace claim.
+        hostAccount: metadata.hostAccount ?? null,
         targetAccount: target?.appliedAtMs == null ? target?.account ?? null : null,
         preferredAccount: target?.account ?? null,
         active: !!confirmed && routing.active.includes(confirmed) && route === confirmed }];
@@ -105,8 +111,13 @@ export class RequestAccountAPI {
   read(routing: RoutingSummary, labels: Map<string,string>, now = Date.now()) {
     const accounts = this.options.accounts?.() ?? poolAccounts(this.config);
     const policy = readPoolPolicy(this.options.policyPath);
-    return { newConversationAccount: policy.newConversationTarget?.account ?? null,
-      conversations: this.candidates(routing).map(({model: _model,pendingTurnId: _turn,...row}) => row),
+    let targets: ManualTargetStatus[] = [], routingError: string | null = null;
+    try { targets = this.targets(); }
+    catch { routingError = "pool_manual_registry_unavailable"; }
+    // An unavailable preference store disables mutations, not independently
+    // observed status. choose() still reads the registry strictly before writing.
+    return { newConversationAccount: policy.newConversationTarget?.account ?? null, routingError,
+      conversations: this.candidates(routing, targets).map(({model: _model,pendingTurnId: _turn,...row}) => row),
       accounts: this.config.accounts.codex.filter(p => p.enabled).map(profile => {
         const account = accounts.find(a => a.id === profile.id);
         const enrolled = policy.accounts.includes(profile.id);
@@ -114,9 +125,9 @@ export class RequestAccountAPI {
         const allowed = account ? creditConsent(policy, account) : undefined;
         const remaining = account && account.validUntil > now && account.remaining != null && Number.isFinite(account.remaining)
           ? account.remaining : null;
-        const reason = !enrolled ? "pool_manual_policy_changed" : !authenticated ? "pool_manual_authentication_unavailable" :
+        const reason = routingError ?? (!enrolled ? "pool_manual_policy_changed" : !authenticated ? "pool_manual_authentication_unavailable" :
           allowed === true ? null : remaining == null ? "pool_manual_quota_unavailable" :
-          remaining <= 0 ? "pool_manual_quota_exhausted" : null;
+          remaining <= 0 ? "pool_manual_quota_exhausted" : null);
         return { account: profile.id, label: labels.get(profile.id) ?? profile.label, available: reason === null,
           reason, creditAllowed: allowed === true, creditPolicy: allowed === undefined ? "provider" : allowed ? "allow" : "block",
           canAllowCredits: enrolled && authenticated, autoSwitchEnabled: policy.enabled,

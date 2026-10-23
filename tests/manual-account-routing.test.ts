@@ -71,6 +71,59 @@ async function fixture(run: (f: any) => Promise<void>, accountIDs = ["a", "b"]) 
   }
 }
 
+test("completed native response authorizes tools before HTTP EOF and survives restart", () => fixture(async f => {
+  await f.select();
+  let cancelled = false;
+  f.serve(async () => new Response(new ReadableStream({
+    start(c) { c.enqueue(new TextEncoder().encode('data: {"type":"response.completed","response":{"id":"resp_fixture","status":"completed"}}\n\n')); },
+    cancel() { cancelled = true; },
+  }), { headers: { "content-type": "text/event-stream" } }));
+  const turn = randomUUID(), response = await f.request(undefined, { turn });
+  expect(response.status).toBe(200);
+  const reader = response.body!.getReader();
+  expect(new TextDecoder().decode((await reader.read()).value)).toContain("response.completed");
+  f.serve(async () => complete());
+  try {
+    const tool = await f.request({ query: "fixture" }, { path: "/alpha/search", turn });
+    expect(tool.status).toBe(200); await tool.text();
+    expect(f.sent.at(-1).headers.get("chatgpt-account-id")).toBe("b");
+    f.restart();
+    const afterRestart = await f.request({ query: "fixture" }, { path: "/alpha/search", turn });
+    expect(afterRestart.status).toBe(200); await afterRestart.text();
+    expect(f.sent.at(-1).headers.get("chatgpt-account-id")).toBe("b");
+    expect(cancelled).toBe(true);
+  } finally { await reader.cancel(); }
+}));
+
+test("collector outage preserves ordinary source traffic and discovery, never an unverified migration", () => fixture(async f => {
+  f.policy.enabled = false; f.publish();
+  rmSync(join(f.data, "work-state.json"));
+  const original = { model, reasoning: { effort: "xhigh" }, input: [{ role: "user", content: "Continue" }, { type: "future_native_shape" }] };
+  const response = await f.request(original); expect(response.status).toBe(200); await response.text();
+  expect(f.sent[0].headers.get("chatgpt-account-id")).toBe("a");
+  expect(JSON.parse(f.sent[0].body)).toEqual(original);
+  f.publish(); await f.select(); rmSync(join(f.data, "work-state.json"));
+  const blocked = await f.request(); expect(blocked.status).toBe(409); await blocked.text();
+  expect(f.sent).toHaveLength(1);
+  writeFileSync(manualRoutingDatabasePath(), "unreadable registry");
+  const discovery = await f.request(undefined, { path: "/models", method: "GET" });
+  expect(discovery.status).toBe(200); await discovery.text();
+  expect(f.sent.at(-1).headers.get("chatgpt-account-id")).toBe("a");
+}));
+
+test("conflicting ownership after a completion frame cannot authorize native tools", () => fixture(async f => {
+  await f.select();
+  const conflict = { type: "response.output_item.added", item: { type: "message",
+    internal_chat_message_metadata_passthrough: { thread_id: randomUUID() } } };
+  f.serve(async () => new Response('data: {"type":"response.completed","response":{"id":"resp_fixture","status":"completed"}}\n\n' +
+    'data: ' + JSON.stringify(conflict) + '\n\n', { headers: { "content-type": "text/event-stream" } }));
+  const turn = randomUUID(), response = await f.request(undefined, { turn });
+  expect(await response.text()).toContain("response_ownership_mismatch");
+  const count = f.sent.length;
+  const tool = await f.request({ query: "fixture" }, { path: "/alpha/search", turn });
+  expect(tool.status).toBe(409); await tool.text(); expect(f.sent).toHaveLength(count);
+}));
+
 test("new conversation preference sends the very first prompt to B and persists across restart", () => fixture(async f => {
   f.policy.newConversationTarget = { account: "b", identity: poolAccounts(f.config).find(a => a.id === "b")!.identity };
   f.policy.enabled = false;

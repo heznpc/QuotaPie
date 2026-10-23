@@ -62,6 +62,7 @@ struct AccountSection: View {
                 Text(Strings.t("account.previousReadings")).font(.caption2).foregroundStyle(.secondary)
             }
             ForEach(primaryAndAttentionWindows) { window in quotaRow(window) }
+            AccountResetCredits(account: account, current: !transportUnavailable)
             if let report = account.claudeAccess { ClaudeAccessView(report: report) }
             if account.provider == "claude", let window = account.windows.first(where: { $0.metadata?.claudeResetGrant != nil }),
                let grants = window.metadata?.claudeResetGrant {

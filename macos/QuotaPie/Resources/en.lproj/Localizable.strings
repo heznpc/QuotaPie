@@ -1639,3 +1639,15 @@
 "notch.recovered" = "Available quota updated";
 "notch.details" = "Details";
 "notch.open" = "View this account in QuotaPie";
+"resetCredits.title" = "Reset tickets";
+"resetCredits.count" = "%@ available";
+"resetCredits.previous" = "%@ previously observed";
+"resetCredits.unknown" = "Not reported";
+"resetCredits.help" = "Reported by the official app server for this account. A ticket count does not mean a reset has been applied.";
+"sessionAccount.executionPath" = "Observed request: OpenAI · ChatGPT subscription · this Mac relay";
+"sessionAccount.sourceProfile" = "Request source profile: %@";
+"sessionAccount.observedModel" = "Observed model: %@";
+"sessionAccount.loginScope" = "Desktop login, workspace and device pairing are managed in the official app; QuotaPie has not verified them.";
+"requestAccount.error.registry" = "Account selections are unavailable. Confirmed request status is still shown; retry selection after recovery.";
+"requestAccount.error.history" = "This conversation contains an unverified history format. No account change was sent; update the relay and retry the complete turn.";
+"requestAccount.error.turnProof" = "The account for this tool's turn is not confirmed. Retry the complete turn after the current response ends; another account will not be substituted.";

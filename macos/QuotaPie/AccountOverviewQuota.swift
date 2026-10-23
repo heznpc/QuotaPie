@@ -11,6 +11,7 @@ struct AccountOverviewQuota: View {
             ForEach(presentation.visibleWindows) { window in
                 reading(window)
             }
+            AccountResetCredits(account: account, current: current)
         }
     }
 

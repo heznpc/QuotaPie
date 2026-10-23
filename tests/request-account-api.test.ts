@@ -9,6 +9,22 @@ const routing={freshness:"fresh",active:[route],recent:[]} as unknown as Routing
 const metadata={threadId,sourceAccount:"retired",title:"My work",model:"old-model"};
 function api(setTarget?: any){return new RequestAccountAPI(config,{accounts:()=>[],threads:()=>[metadata],targets:()=>[],setTarget});}
 const labels=new Map([["other","Other"]]);
+test("preference-store failure preserves observations but never permits selection", async () => {
+ const service=new RequestAccountAPI(config,{accounts:()=>[],threads:()=>[metadata],
+   targets:()=>{throw new Error("pool_manual_registry_unavailable");}});
+ const result=service.read(routing,labels);
+ expect(result.routingError).toBe("pool_manual_registry_unavailable");
+ expect(result.conversations[0]).toMatchObject({currentAccount:"main",targetAccount:null,
+   observedModel:"gpt-6-astra",executionPath:"local-codex-subscription-relay"});
+ expect(result.accounts.every(a=>!a.available && a.reason==="pool_manual_registry_unavailable")).toBe(true);
+ await expect(service.choose({threadId,account:"other"},routing,["main"],labels)).rejects.toThrow("registry_unavailable");
+});
+test("a quiet local profile does not invent a model, login, workspace or request path", () => {
+ const service=new RequestAccountAPI(config,{accounts:()=>[],targets:()=>[],
+   threads:()=>[{...metadata,hostAccount:"main"}]});
+ expect(service.read({...routing,active:[]},labels).conversations[0]).toMatchObject({
+   hostAccount:"main",currentAccount:null,observedModel:null,observedAtMs:null,executionPath:null});
+});
 test("selection uses observed request source rather than physical metadata owner",async()=>{
  let input:any, options:any;
  const service=api(async(value:any,opts:any)=>{input=value;options=opts;return value;});

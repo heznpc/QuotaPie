@@ -40,6 +40,10 @@ test("structured output schema property names do not imply provider resources", 
 test("native tool shape support retains malformed and actual remote-reference rejection", () => {
   const user = { role: "user", content: "Continue" };
   for (const item of [
+    { type: "configuration_update" },
+    { type: "configuration_update", reasoning: { effort: "" } },
+    { type: "configuration_update", reasoning: { effort: 1 } },
+    { type: "configuration_update", reasoning: { effort: "xhigh", summary: {} } },
     { type: "function_call_output", id: "fco_fixture", output: "missing name" },
     { type: "function_call_output", name: "tool", output: "missing id" },
     { type: "function_call_output", call_id: {}, id: "fco_fixture", name: "tool", output: "malformed call id" },

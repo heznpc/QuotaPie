@@ -41,6 +41,20 @@ struct SessionAccountView: View {
                     Text(Strings.t("requestAccount.preferred", model.requestAccountCatalog?.label(for: preferred) ?? preferred))
                         .font(.caption2).foregroundStyle(.secondary)
                 }
+                if conversation.executionPath == "local-codex-subscription-relay" {
+                    Text(Strings.t("sessionAccount.executionPath"))
+                        .font(.caption2).foregroundStyle(.secondary)
+                    if let source = conversation.sourceAccount {
+                        Text(Strings.t("sessionAccount.sourceProfile", model.requestAccountCatalog?.label(for: source) ?? source))
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                    if let observedModel = conversation.observedModel {
+                        Text(Strings.t("sessionAccount.observedModel", observedModel))
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+                Text(Strings.t("sessionAccount.loginScope"))
+                    .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Text(Strings.t("sessionAccount.scope"))
                     .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if !otherRequestAccounts.isEmpty {
@@ -62,6 +76,10 @@ struct SessionAccountView: View {
             if let message = model.requestAccountResult {
                 Text(message).font(.caption).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("sessionAccount.result")
+            }
+            if let error = model.requestAccountCatalog?.routingError {
+                Text(RequestAccountError.unavailableReason(error)).font(.caption).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if inspectFailed { Text(Strings.t("resume.modoreUnavailable")).font(.caption).foregroundStyle(.orange) }
         }

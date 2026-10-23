@@ -1,6 +1,7 @@
 // Native ResponseItem variants serialized by Codex's context manager. Keep
 // these separate from portable account replay: IDs and opaque data stay intact.
 export const nativeToolHistory = [
+  { type: "configuration_update", reasoning: { effort: "xhigh", summary: "auto" } },
   { type: "function_call_output", id: "fco_fixture", name: "send_message_to_thread", namespace: "codex_app", output: "Original injected result" },
   { type: "function_call_output", call_id: "encrypted-function", output: [{ type: "encrypted_content", encrypted_content: "opaque-original-result" }] },
   { type: "custom_tool_call_output", call_id: "encrypted-custom", output: [{ type: "input_text", text: "Result" },

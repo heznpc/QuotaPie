@@ -260,11 +260,16 @@ async function run() {
         if (value.account !== "default" || value.allow !== true) return new Response("Unexpected choice", {status:400});
         creditAllowed = true;
       }
-      return Response.json({newConversationAccount,conversations:requestAccountScenario || accountActionScenario ? assignmentConversations : sessionAccountScenario ? [{threadId:"10000000-0000-4000-8000-000000000099", title:"Current conversation",sourceAccount:"default",currentAccount:"second",targetAccount:"default",active:false}] : [],accounts:payload.accounts.filter(a=>a.provider==="codex").map(a=>({
-        account:a.account,label:a.accountLabel,available:unavailableAccountScenario && a.account==="second" ? false : !creditScenario || a.account==="default" && creditAllowed,
-        reason:unavailableAccountScenario && a.account==="second" ? "pool_manual_quota_exhausted" : creditScenario && !(a.account==="default" && creditAllowed) ? "pool_manual_quota_exhausted" : null,
-        creditAllowed:a.account==="default" && creditAllowed,creditPolicy:creditAllowed?"allow":"block",
-        canAllowCredits:true,autoSwitchEnabled:true,remaining:creditScenario?0:18}))});
+      return Response.json({newConversationAccount,conversations:requestAccountScenario || accountActionScenario ? assignmentConversations : sessionAccountScenario ? [{threadId:"10000000-0000-4000-8000-000000000099", title:"Current conversation",sourceAccount:"default",currentAccount:"second",targetAccount:"default",active:false,
+        observedModel:"gpt-6-astra",observedAtMs:Date.now(),executionPath:"local-codex-subscription-relay",hostAccount:"default"}] : [],accounts:payload.accounts.filter(a=>a.provider==="codex").map(a=>{
+        const denied = a.windows.some((w:any)=>w.metadata?.ordinaryUsageAllowed === false || w.metadata?.spendControlReached === true);
+        const canSpend = a.account === "default" && creditAllowed;
+        const exhausted = unavailableAccountScenario && a.account === "second" || (creditScenario || denied) && !canSpend;
+        return {account:a.account,label:a.accountLabel,available:!exhausted,
+          reason:exhausted ? "pool_manual_quota_exhausted" : null,
+          creditAllowed:canSpend,creditPolicy:creditAllowed?"allow":"block",
+          canAllowCredits:true,autoSwitchEnabled:true,remaining:denied ? 0 : a.windows[0]?.remainingPercent ?? null};
+      })});
     }
     if (request.method === "GET" && requestPath === "/api/dots/connection") {
       return Response.json({state:"ready",toolAvailable:true,configured:true,processRunning:true,healthy:true,ready:true,discoveryObserved:true,activeSubscriptions:0,enabledTargets:0,nextURL:null,canConnect:false,canDisconnect:true});
@@ -316,6 +321,8 @@ async function run() {
       ...["request-account-picker","request-account-new","request-account-selected","request-account-apply","request-account-choose-other","request-account-switch-context","request-account-back","request-account-picker-dark","request-account-current","request-account-explicit-current","request-account-scheduled","request-account-unavailable"].map(name=>({name,running:["main"],frontmost:null,initialAccountID:"codex/second",initialRequestAccountID:"codex/second",appearance:name.endsWith("dark")?"dark":"light",expected:{account:"codex/second",remaining:100,label:"Second"}})),
       ...["account-action-list","account-action-switch","account-action-repeat","account-action-unavailable"].map(name=>({name,running:["main"],frontmost:null,expected:{account:["account-action-switch","account-action-repeat"].includes(name)?"codex/second":"codex/default",remaining:["account-action-switch","account-action-repeat"].includes(name)?100:18,label:"Main"}})),
       {name:"session-account",running:["main"],frontmost:null,expected:{account:"codex/default",remaining:18,label:"Second"}},
+      {name:"account-reset-credits",running:["main"],frontmost:null,expected:{account:"codex/default",remaining:18,label:"Main"}},
+      {name:"account-reset-credits-second",running:["main"],frontmost:null,initialAccountID:"codex/second",expected:{account:"codex/second",remaining:100,label:"Second"}},
       { name: "fast-quota-delayed-details", running: ["main"], frontmost: null, fastQuota: true, expected: { account: "codex/default", remaining: 18, label: "Main" } },
       { name: "main-only", running: ["main"], frontmost: null, expected: { account: "codex/default", remaining: 18, label: "Main" } },
       { name: "second-only", running: ["second"], frontmost: null, expected: { account: "codex/second", remaining: 100, label: "Second" } },
@@ -375,6 +382,8 @@ async function run() {
       payload.accounts = "mixedAccounts" in scenario ? mixedAccounts : "blockedAccounts" in scenario ? blockedAccounts :
         "singleAccount" in scenario ? [baseAccounts[0]!] : "manyAccounts" in scenario ? manyAccounts :
         "rowAccounts" in scenario ? rowAccounts : baseAccounts;
+      if (scenario.name.startsWith("account-reset-credits")) payload.accounts = baseAccounts.map((a,index)=>({...a,
+        windows:a.windows.map(w=>({...w,source:"codex-app-server",resetCreditsAvailable:index ? 0 : 3}))}));
       if (scenario.name === "claude-reset-grant") {
         const claude = account("default", "Claude Main", 37);
         payload.accounts = [{...claude, provider:"claude", windows:claude.windows.map(window => ({...window,
@@ -410,6 +419,7 @@ async function run() {
         inspectAutoResume: scenario.name === "auto-resume",
         fastQuota: fastQuotaScenario, quotaCachePath,
         focusedConversationTitle: accountActionScenario ? assignmentConversations[0]!.title : sessionAccountScenario ? "Current conversation" : undefined,
+        captureScrolledList: ["account-list-mixed", "account-list-existing-limits", "account-list-blocked"].includes(scenario.name),
         focusedResumeTaskID: "focusedResumeTaskID" in scenario ? scenario.focusedResumeTaskID : undefined,
         initialSection: "initialSection" in scenario ? scenario.initialSection : undefined,
         settingsCategory: "settingsCategory" in scenario ? scenario.settingsCategory : undefined,
@@ -424,8 +434,10 @@ async function run() {
           scenario.name === "credit-recovery-allow" ? [creditClick] : scenario.name === "account-list-navigation" ? [rowClick, backClick] : undefined }));
       await exec(["/usr/bin/open", "-W", "-n", "-g", app, "--args", "--verification", request], 20_000);
       const observed = JSON.parse(await readFile(reportPath, "utf8")) as Observation;
-      if (requestAccountScenario || accountActionScenario || creditScenario || settingsScenario || scenario.name.startsWith("account-detail-") || ["auto-resume", "account-list-mixed", "account-list-blocked", "account-list-existing-limits"].includes(scenario.name)) {
+      if (sessionAccountScenario || requestAccountScenario || accountActionScenario || creditScenario || settingsScenario || scenario.name.startsWith("account-detail-") || scenario.name.startsWith("account-reset-credits") || ["auto-resume", "account-list-mixed", "account-list-blocked", "account-list-existing-limits"].includes(scenario.name)) {
         observed.renderedText = await recognizeText(reportPath, scenario.name === "account-list-mixed");
+        if (["account-list-mixed", "account-list-existing-limits", "account-list-blocked"].includes(scenario.name))
+          observed.renderedText.push(...await recognizeText(reportPath + ".scrolled", scenario.name === "account-list-mixed"));
       }
       const failures = smokeFailures(observed, scenario.expected);
       if (scenario.name === "claude-reset-grant") {
@@ -523,23 +535,36 @@ async function run() {
       if (observed.isShowingAccountList !== expectedList) failures.push("wrong_popover_landing_page");
       if (scenario.name === "account-list-single") {
         singleAccountHeight = observed.viewHeight ?? 0;
-        if (singleAccountHeight < 80 || singleAccountHeight > 250 || observed.viewWidth !== 360) failures.push("single_account_not_content_sized");
+        if (singleAccountHeight < 80 || singleAccountHeight > 440 || observed.viewWidth !== 360 ||
+            (observed.scrollRegions ?? []).some(region=>region.documentHeight > region.viewportHeight + 1)) failures.push("single_account_not_content_sized");
       }
       if (scenario.name === "account-list-light" || scenario.name === "account-list-dark") {
         threeAccountHeight = observed.viewHeight ?? 0;
-        if (threeAccountHeight <= singleAccountHeight || threeAccountHeight > 440 || observed.viewWidth !== 360) failures.push("three_accounts_not_compact");
-        if ((observed.scrollRegions ?? []).some(region=>region.documentHeight > region.viewportHeight + 1)) failures.push("three_accounts_unnecessarily_scroll");
+        // Account controls and reset-ticket evidence can require scrolling;
+        // preserve the production viewport instead of hiding those fields.
+        if (threeAccountHeight <= singleAccountHeight || threeAccountHeight > 600 || observed.viewWidth !== 360) failures.push("three_accounts_not_bounded");
         const expectedAppearance = scenario.name.endsWith("dark") ? "NSAppearanceNameDarkAqua" : "NSAppearanceNameAqua";
         if (observed.appearance !== expectedAppearance) failures.push("fixture_appearance_not_applied");
       }
       if (scenario.name === "account-list-many") {
-        if ((observed.viewHeight ?? 0) > 600 || (observed.viewHeight ?? 0) <= threeAccountHeight || observed.enabledAccountIDs?.length !== 12)
+        if ((observed.viewHeight ?? 0) > 600 || (observed.viewHeight ?? 0) < threeAccountHeight || observed.enabledAccountIDs?.length !== 12)
           failures.push("many_accounts_not_bounded");
         if (!(observed.scrollRegions ?? []).some(region=>region.documentHeight > region.viewportHeight + 100)) failures.push("many_accounts_cannot_scroll");
       }
       if (sessionAccountScenario && (observed.displayedConversationID !== "10000000-0000-4000-8000-000000000099" ||
           !observed.conversationAccountText?.includes("Second") || !observed.menuAccessibleLabel?.includes("Second") ||
           !observed.menuHasImage || observed.menuAccount !== "codex/second" || observed.menuRemainingPercent !== 100)) failures.push("focused_session_account_missing");
+      if (sessionAccountScenario) {
+        const text = (observed.renderedText ?? []).map(row=>row.text).join(" ");
+        for (const value of ["gpt-6-astra", "ChatGPT", "100%", observed.locale === "ko" ? "워크스페이스" : "workspace"])
+          if (!text.includes(value)) failures.push("session_execution_evidence_missing:" + value);
+      }
+      if (scenario.name.startsWith("account-reset-credits")) {
+        const text = (observed.renderedText ?? []).map(row=>row.text).join(" ").replace(/\s/g, "");
+        const count = scenario.name.endsWith("second") ? 0 : 3;
+        const value = observed.locale === "ko" ? `${count}개사용가능` : `${count}available`;
+        if (!text.includes(value)) failures.push("account_reset_credit_count_missing:" + value);
+      }
       if (scenario.name === "account-list-existing-limits") {
         const text = observed.renderedText ?? [];
         const normalized = (value:string) => value.replace(/\s/g, "");
@@ -548,7 +573,8 @@ async function run() {
         else if (Math.max(...readings.map(row=>row!.left))-Math.min(...readings.map(row=>row!.left)) > 0.08) failures.push("quota_rows_not_vertically_aligned");
         const fiveHour = observed.locale === "ko" ? "5시간" : "5-hour";
         const weekly = observed.locale === "ko" ? "주간" : "weekly";
-        if (text.filter(row=>normalized(row.text) === fiveHour).length !== 2 || text.filter(row=>normalized(row.text) === weekly).length !== 2)
+        // The two captures may overlap; each expected limit must be visible.
+        if (text.filter(row=>normalized(row.text) === fiveHour).length < 2 || text.filter(row=>normalized(row.text) === weekly).length < 2)
           failures.push("missing_limit_rendered_as_placeholder");
         if (text.some(row=>/^[—–-]$/.test(normalized(row.text)))) failures.push("empty_quota_placeholder_visible");
       }
@@ -587,7 +613,8 @@ async function run() {
           if (!allText.includes(remaining)) failures.push("denied_quota_lost_measured_value");
       }
       if (scenario.name === "account-detail-second") {
-        if ((observed.viewHeight ?? 600) >= 500) failures.push("account_detail_not_content_sized");
+        if ((observed.viewHeight ?? 601) > 600 ||
+            (observed.scrollRegions ?? []).some(region=>region.documentHeight > region.viewportHeight + 1)) failures.push("account_detail_not_content_sized");
         if (observed.inspectedAccount !== "codex/second" || observed.displayedAccount !== "codex/second") failures.push("account_detail_wrong_identity");
         const backLabel = observed.locale === "ko" ? "계정 목록" : "Accounts";
         const back = observed.renderedText?.find(row=>row.text.replace(/\s/g,"").includes(backLabel.replace(/\s/g,"")));

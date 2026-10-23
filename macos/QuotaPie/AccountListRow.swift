@@ -113,6 +113,7 @@ struct AccountListRow: View {
                     Text(creditsAreCurrent ? credits.decreaseText : "—").monospacedDigit()
                 }.font(.caption).accessibilityIdentifier("credits.row." + account.id)
             }
+            AccountResetCredits(account: account, current: !showingStartupCache && !transportUnavailable)
             if let warning = warningText {
                 Label(warning, systemImage: account.isClaudeDesktopWithoutQuota ? "info.circle" : "exclamationmark.circle")
                     .font(.caption2).foregroundStyle(account.isClaudeDesktopWithoutQuota ? Color.secondary : Color.orange)

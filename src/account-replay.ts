@@ -117,6 +117,11 @@ export function nativeHistoryFailure(body: unknown): NativeHistoryFailure | null
     // Codex sends this final control on /responses for native compaction.
     // Classification already recognizes it; history admission must do so too.
     if (item.type === "compaction_trigger") return index === body.input.length - 1;
+    // A desktop reasoning-setting change is native history, not a remote
+    // resource. Preserve the requested effort and summary without rewriting.
+    if (item.type === "configuration_update") return record(item.reasoning) &&
+      typeof item.reasoning.effort === "string" && item.reasoning.effort.length > 0 &&
+      optionalString(item.reasoning.summary);
     if (item.type === "agent_message") return agentMessageOK(item);
     if (item.type === "reasoning") return true;
     if ((item.type == null || item.type === "message") && ["system","developer","user","assistant"].includes(item.role)) return contentOK(item.content);

@@ -824,6 +824,9 @@ struct QuotaWindow: Codable, Identifiable {
     let rapidIntervalMinutes: Double?
     let showUsageSpeed: Bool?
     var metadata: QuotaWindowMetadata? = nil
+    var resetCreditsAvailable: Double? = nil
+    var source: String? = nil
+    var quality: String? = nil
 
     var id: String { "\(provider)/\(account)/\(bucket)" }
     var isAtRisk: Bool { riskLevel == "at-risk" }
